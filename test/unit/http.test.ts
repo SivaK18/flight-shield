@@ -298,6 +298,39 @@ describe('flight-shield/http unit tests', () => {
     expect(await fastifyHandler({ method: 'POST', url: '/f' }, fastifyReply)).toEqual({ ok: true });
   });
 
+  it('exposes .web()/.hono() on createHttpShield() only for CachedResponseSnapshot shields', () => {
+    const snapshotHttp = createHttpShield(
+      new StampedeShield<CachedResponseSnapshot>(new MemoryCacheAdapter()),
+      { ttlMs: 5_000 },
+    );
+    expect(typeof snapshotHttp.web).toBe('function');
+    expect(typeof snapshotHttp.hono).toBe('function');
+    expect(typeof snapshotHttp.express).toBe('function');
+    expect(typeof snapshotHttp.fastify).toBe('function');
+
+    const userHttp = createHttpShield(
+      new StampedeShield<{ id: number; name: string }>(new MemoryCacheAdapter()),
+      { ttlMs: 5_000 },
+    );
+    expect(typeof userHttp.express).toBe('function');
+    expect(typeof userHttp.fastify).toBe('function');
+
+    // Compile-time assertions verified by `npm run typecheck`; never invoked.
+    const typeAssertions = (): void => {
+      // @ts-expect-error .web() requires a shield storing CachedResponseSnapshot payloads
+      userHttp.web(async () => Response.json({ ok: true }));
+      // @ts-expect-error .hono() requires a shield storing CachedResponseSnapshot payloads
+      userHttp.hono();
+      // Snapshot shields keep all four helpers, including with an explicit generic.
+      createHttpShield<CachedResponseSnapshot>(snapshotHttp.shield).web(async () =>
+        Response.json({ ok: true }),
+      );
+      userHttp.express(async () => ({ id: 1, name: 'Ada' }));
+      userHttp.fastify(async () => ({ id: 2, name: 'Grace' }));
+    };
+    expect(typeof typeAssertions).toBe('function');
+  });
+
   it('fails open when cache adapter errors and onCacheError is passed', async () => {
     const brokenCache: CacheAdapter<CachedResponseSnapshot> = {
       async get() { throw new Error('redis down'); },

@@ -190,19 +190,25 @@ describe('integration: flight-shield/http over real loopback HTTP', () => {
   it.each(['web', 'hono', 'express', 'fastify'] as const)(
     'applies shared method and header defaults over HTTP with the %s adapter',
     async (adapter) => {
-      const http = createHttpShield(new StampedeShield<unknown>(), {
+      const sharedDefaults = {
         methods: ['PUT'],
         headerName: 'X-Route-Cache',
         debugHeaders: true,
         ttlMs: 30_000,
         beta: 0,
-      });
+      };
+      // Express/Fastify accept any domain payload, while web/Hono need response snapshots.
+      const domainHttp = createHttpShield(new StampedeShield<unknown>(), sharedDefaults);
+      const snapshotHttp = createHttpShield(
+        new StampedeShield<CachedResponseSnapshot>(),
+        sharedDefaults,
+      );
       let calls = 0;
       const load = () => ({ adapter, call: ++calls });
-      const express = http.express(load);
-      const fastify = http.fastify(load);
-      const web = http.web(() => Response.json(load(), { status: 201 }));
-      const hono = http.hono();
+      const express = domainHttp.express(load);
+      const fastify = domainHttp.fastify(load);
+      const web = snapshotHttp.web(() => Response.json(load(), { status: 201 }));
+      const hono = snapshotHttp.hono();
 
       // Use actual sockets, with just the reply/context surface each framework provides.
       const server = createServer((req, res) => {
