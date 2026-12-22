@@ -31,6 +31,20 @@ describe('flight-shield/http unit tests', () => {
     expect(defaultHttpKey(other)).not.toBe(defaultHttpKey(a));
   });
 
+  it('sorts query parameters by UTF-16 code unit in defaultHttpKey() regardless of locale', () => {
+    // localeCompare orders lowercase 'a' before 'Z'/'B'; code-unit order always
+    // puts the uppercase (lower code unit) entry first, independent of runtime locale.
+    const mixedCaseKeys = new Request('https://api.example.com/items?a=1&Z=2');
+    const mixedCaseValues = new Request('https://api.example.com/items?k=a&k=B');
+    const permuted = new Request('https://api.example.com/items?b=1&A=2');
+    const canonical = new Request('https://api.example.com/items?A=2&b=1');
+
+    expect(defaultHttpKey(mixedCaseKeys)).toBe('GET:https://api.example.com/items?Z=2&a=1');
+    expect(defaultHttpKey(mixedCaseValues)).toBe('GET:https://api.example.com/items?k=B&k=a');
+    expect(defaultHttpKey(permuted)).toBe('GET:https://api.example.com/items?A=2&b=1');
+    expect(defaultHttpKey(permuted)).toBe(defaultHttpKey(canonical));
+  });
+
   it('withWebShield caches JSON snapshots, coalesces concurrent callers, clones fresh Responses, strips set-cookie, and detects waitUntil', async () => {
     const redisStore = new Map<string, string>();
     const redis = {
